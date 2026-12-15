@@ -19,10 +19,16 @@ This tool enables wireless Apple CarPlay on older vehicles that already support 
 - CMU firmware V74.x (tested on 74.00.210 and 74.00.324).
 - A USB flash drive of 32 GB or smaller, formatted as FAT32.
 
+### Before you start
+
+- Park the car. Do not drive during the install.
+- Do not change the power state during the install. Do not start or stop the engine between the dialog and the reboot.
+- If the car has i-stop, turn i-stop off or use accessory mode.
+
 ### Installation / Uninstallation
 
 1. Copy all files in this folder (`run.sh`, `jci-autoupdate` and the `$(S=...).up` file) to the root of the USB drive. Do not put them in a folder.
-2. Safely eject the drive and plug it into your Mazda.
+2. Safely eject the drive. Turn on the power of the car (accessory mode or a running engine), wait until the screen is fully loaded, and plug in the drive.
 3. Wait a few seconds. The installer dialog shows on the screen.
 4. Select Enable or Disable. The head unit reboots by itself after 5 seconds.
 5. Remove the drive while the unit reboots. If the drive stays in, the dialog shows again. Select Cancel.
