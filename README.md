@@ -11,3 +11,7 @@ Each folder is one mod. Copy the contents of one folder to the root of a FAT32 U
 
 1. Install `wireless-carplay` first. Then install `hud-carplay`.
 2. To remove both, uninstall `hud-carplay` first. Then disable `wireless-carplay`.
+
+### Tests
+
+Run `bash tests/test_both.sh` on a Mac or Linux machine. It runs both installers against a fake CMU root in a temporary folder, with stubs for `mount`, `reboot` and the dialog. It covers Enable, Install, Uninstall, Disable, Cancel and the safety stops. Set `KEEP=1` to keep the temporary folder.
