@@ -1,5 +1,8 @@
 #!/bin/sh
-# Unified installer for the supplied Mazda Connect Gen 1 HUD package.
+# CarPlay-only installer for the Mazda Connect Gen 1 HUD package.
+# Based on the upstream mzd_map_hud_full installer. This version installs
+# only cp-hud-mod (CarPlay turn-by-turn on the HUD). It does not install
+# the Android Auto libraries or the VietMap Bluetooth bridge.
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin:/jci/bin
 export PATH
@@ -177,7 +180,7 @@ step='CMU preflight'
 printf 'Action: %s\n' "$action"
 if [ "$check" = no ]; then
     case "$action" in
-        install) notify --info 'Installing Android Auto HUD, CarPlay HUD and VietMap BLE.\nDo not remove the USB drive.' ;;
+        install) notify --info 'Installing CarPlay HUD.\nDo not remove the USB drive.' ;;
         uninstall) notify --info 'Restoring the previous Mazda Map HUD configuration.\nDo not remove the USB drive.' ;;
     esac
 fi
@@ -362,9 +365,6 @@ patch_sm() {
     }
     BEGIN {
         q = sprintf("%c", 39)
-        lib["jciAAPA"] = "libpatch-blmjciaapa.so"
-        lib["aap_service"] = "libpatch-aap_service.so"
-        lib["jcinavi"] = "libpatch-svcjcinavi.so"
         lib["jciCARPLAY"] = "libpatch-blmjcicarplay.so"
         before = "vietmap_ble_before_bds"
         receiver = "vietmap_ble_receiver"
@@ -386,8 +386,10 @@ patch_sm() {
             name = attr(tag, "name")
             if (!attr_found || name == "") error_at(at, "service declaration has no name")
             counts[name]++
-            managed = (name == "bds" || (name in lib))
-            erase = (name == before || name == receiver)
+            managed = (name in lib)
+            erase = 0
+            if (name == before || name == receiver)
+                error_at(at, "VietMap service " name " found. Uninstall the full Mazda Map HUD first")
             start = last + 1
             if (tag ~ /\/[[:space:]]*>$/) {
                 if (managed) error_at(at, "self-closing declaration for " name)
@@ -427,8 +429,6 @@ patch_sm() {
             }
             pos = close_last + 1
         }
-        if (counts["bds"] != 1) error_at(1, "expected one bds service, found " counts["bds"] + 0)
-        if (counts["stage_3"] != 1) error_at(1, "expected one stage_3 service, found " counts["stage_3"] + 0)
         for (name in lib) {
             if (counts[name] != 1) error_at(1, "expected one " name " service, found " counts[name] + 0)
         }
@@ -563,144 +563,13 @@ if [ "$action" = uninstall ]; then
     plan_uninstall
     [ -n "$current" ] || exit 0
 else
-step='checking Android Auto and BLE payloads'
-conf=$package/oem-aa-mod/libpatch.conf
-regular "$conf" || fail 'Missing packaged oem-aa-mod/libpatch.conf.'
-awk '
-    { sub(/#.*/, "") }
-    /^[[:space:]]*use_protocol_v1_6[[:space:]]*=/ {
-        count++
-        sub(/^[^=]*=[[:space:]]*/, "")
-        sub(/[[:space:]]*$/, "")
-        if (tolower($0) == "true") enabled++
-    }
-    END {exit !(count == 1 && enabled == 1)}
-' "$conf" || fail 'The packaged libpatch.conf must set use_protocol_v1_6 = true once.'
-[ -f "$package/vietmap-ble-radio/H50WireParameters.bin" ] &&
-    [ "$(wc -c < "$package/vietmap-ble-radio/H50WireParameters.bin" | awk '{print $1}')" = 32 ] ||
-    fail 'H50WireParameters.bin must be exactly 32 bytes.'
-[ -d "$root/jci/scripts" ] && regular "$root/jci/scripts/stage_3.sh" ||
-    fail 'Missing the expected CMU startup scripts.'
+step='checking the CarPlay HUD payload'
 regular "$root/jci/sm/sm.conf" || fail 'Missing /jci/sm/sm.conf.'
 regular "$root/etc/devmgr_config_master.xml" || fail 'Missing /etc/devmgr_config_master.xml.'
-
-# The BLE mux starts before BDS and configures its PTY through a RAM bind mount.
-cat > "$work/vietmap-ble-before-bds.sh" <<'BOOT'
-#!/bin/sh
-trap ': >/tmp/vietmap_ble_before_bds.ready' EXIT
-if [ -f /data_persist/vietmap-ble-radio/enable-auto ]; then
-    sh /data_persist/vietmap-ble-radio/early.sh
-fi
-BOOT
-cat > "$work/vietmap-ble-start.sh" <<'START'
-#!/bin/sh
-# Run under the Service Manager after the BDS ready dependency.
-base=/data_persist/vietmap-ble-radio
-state=/tmp/vietmap-ble-radio
-[ -f "$base/enable-auto" ] && [ -f "$state/waa-coexist.ready" ] || exit 0
-PATH=/usr/sbin:/usr/bin:/sbin:/bin:/jci/bin
-export PATH
-
-mkdir "$state/lock" 2>/dev/null || exit 0
-trap 'rmdir "$state/lock"' EXIT
-child=
-trap 'if [ -n "$child" ]; then kill -TERM "$child" 2>/dev/null; wait "$child"; fi; exit 0' HUP INT TERM
-while [ -f "$base/enable-auto" ]; do
-    mux_pid=$(cat "$state/mux.pid" 2>/dev/null) || exit 1
-    mux_exe=$(readlink "/proc/$mux_pid/exe" 2>/dev/null) || exit 1
-    case "$mux_exe" in
-        /data_persist/vietmap-ble-radio/tpmsbt|/tmp/mnt/data_persist/vietmap-ble-radio/tpmsbt|/mnt/data_persist/vietmap-ble-radio/tpmsbt) ;;
-        *) exit 1 ;;
-    esac
-    if [ -c "$state/ttyLE" ] &&
-       grep -q '"bds_ready":1' "$state/shim.json" 2>/dev/null &&
-       grep -q '"le_ready":1' "$state/shim.json" 2>/dev/null; then
-        # Rotate on retries, but keep the last failed session available.
-        if [ -f /tmp/vietmap-h50-cmu.log ]; then
-            mv -f /tmp/vietmap-h50-cmu.log /tmp/vietmap-h50-cmu.prev.log
-        fi
-        "$base/vietmap-h50" "$base/H50WireParameters.bin" </dev/null >/tmp/vietmap-h50-cmu.log 2>&1 &
-        child=$!
-        wait "$child"
-        child=
-        sleep 5
-    else
-        sleep 1
-    fi
-done
-START
-
-step="checking the CMU startup scripts"
-stage3=$root/jci/scripts/stage_3.sh
-awk '
-    /^[[:space:]]*#/ {print; next}
-    /^[[:space:]]*(sh|\/bin\/sh)[[:space:]]+\/(tmp\/mnt\/|mnt\/)?data_persist\/vietmap-ble-radio\/early[.]sh[[:space:]]*(&[[:space:]]*)?$/ {next}
-    /\/data_persist\/vietmap-ble-radio\/early[.]sh/ {unsupported = 1}
-    {print}
-    END {if (unsupported) exit 1}
-' "$stage3" > "$work/stage_3.sh" ||
-    fail 'An unfamiliar legacy VietMap launcher exists in stage_3.sh.'
-sh -n "$work/stage_3.sh" || fail 'The updated stage_3.sh has invalid shell syntax.'
-sh -n "$package/vietmap-ble-radio/early.sh" || fail 'Invalid packaged BLE boot script.'
-
-# If this installer is upgrading a running RAM mux, leave its bind mount alone.
-# On an old manual setup, migrate only the known VietMap ttyBDS paths.
-step="checking the BDS UART configuration"
-bds=$root/jci/bds/BdsConfiguration.xml
-regular "$bds" || fail 'Missing /jci/bds/BdsConfiguration.xml.'
-if awk '$2 == "/jci/bds" || $2 == "/jci/bds/BdsConfiguration.xml" { hit=1 } END {exit !hit}' "$root/proc/mounts"; then
-    [ -f "$root/tmp/vietmap-ble-radio/waa-coexist.ready" ] &&
-        cmp -s "$bds" "$root/tmp/vietmap-ble-radio/BdsConfiguration.xml" ||
-        fail 'BDS configuration is mounted by another setup.'
-else
-    sed 's@serPort="/tmp/vietmap-ble-radio/ttyBDS"@serPort="/dev/ttymxc3"@g
-         s@phyport="/tmp/vietmap-ble-radio/ttyBDS"@phyport="/dev/ttymxc3"@g' \
-        "$bds" > "$work/BdsConfiguration.xml"
-    grep -Eq '<transport[[:space:]].*transportType="UART".*initialBaudRate="115200"' "$work/BdsConfiguration.xml" &&
-        grep -Fq 'serPort="/dev/ttymxc3"' "$work/BdsConfiguration.xml" &&
-        grep -Fq 'phyport="/dev/ttymxc3"' "$work/BdsConfiguration.xml" ||
-        fail 'The BLE mux requires a supported BDS UART configuration.'
-    plan preserve "$work/BdsConfiguration.xml" jci/bds/BdsConfiguration.xml
-fi
-
-legacy=$root/$persist/dev/bin/90-vietmap-ble.autorun
-if [ -e "$legacy" ]; then
-    regular "$legacy" && grep -Eq '(^|[[:space:]])/data_persist/vietmap-ble-radio/early[.]sh([[:space:]]|$)' "$legacy" ||
-        fail 'An unfamiliar 90-vietmap-ble.autorun exists.'
-    plan remove remove "$persist/dev/bin/90-vietmap-ble.autorun"
-fi
-
-plan 0644 "$conf" "$persist/oem-aa-mod/libpatch.conf"
-for lib in libpatch-blmjciaapa.so libpatch-aap_service.so libpatch-svcjcinavi.so; do
-    [ -s "$package/oem-aa-mod/$lib" ] || fail "Missing payload $lib."
-    plan 0644 "$package/oem-aa-mod/$lib" "$persist/oem-aa-mod/$lib"
-done
 [ -s "$package/cp-hud-mod/libpatch-blmjcicarplay.so" ] || fail 'Missing CarPlay HUD library.'
 plan 0644 "$package/cp-hud-mod/libpatch-blmjcicarplay.so" "$persist/cp-hud-mod/libpatch-blmjcicarplay.so"
-for exe in tpmsbt vietmap-h50; do
-    [ -s "$package/vietmap-ble-radio/$exe" ] || fail "Missing payload $exe."
-    plan 0755 "$package/vietmap-ble-radio/$exe" "$persist/vietmap-ble-radio/$exe"
-done
-plan 0600 "$package/vietmap-ble-radio/H50WireParameters.bin" "$persist/vietmap-ble-radio/H50WireParameters.bin"
-plan 0644 "$package/vietmap-ble-radio/early.sh" "$persist/vietmap-ble-radio/early.sh"
-plan 0755 "$work/vietmap-ble-before-bds.sh" jci/scripts/vietmap-ble-before-bds.sh
-plan 0755 "$work/vietmap-ble-start.sh" jci/scripts/vietmap-ble-start.sh
-plan preserve "$work/stage_3.sh" jci/scripts/stage_3.sh
 
-# Preserve the target unit's other settings, especially AA certificates and video.
-for name in aap_system_attributes.xml aap_system_attributes_UCP.xml; do
-    xml=$root/etc/$name
-    if [ "$name" = aap_system_attributes_UCP.xml ] && [ ! -e "$xml" ] && [ ! -L "$xml" ]; then
-        continue
-    fi
-    regular "$xml" || fail "Missing regular file /etc/$name."
-    internal=true
-    [ "$name" != aap_system_attributes_UCP.xml ] || internal=false
-    step="preparing /etc/$name"
-    patch_aap "$xml" "$internal" > "$work/$name" ||
-        fail "Cannot update navigation capability in /etc/$name."
-    plan preserve "$work/$name" "etc/$name"
-done
+# Let CarPlay send route guidance to the head unit.
 awk '
     { xml = xml $0 "\n" }
     END {
@@ -730,12 +599,11 @@ for name in sm.conf sm_WCP.conf; do
     fi
     plan preserve "$work/$name" "jci/sm/$name"
 done
-plan 0644 "$package/vietmap-ble-radio/enable-auto" "$persist/vietmap-ble-radio/enable-auto"
 fi
 
 if [ ! -s "$work/plan" ] && [ "$action" = install ]; then
-    printf 'oem-aa-mod, cp-hud-mod and vietmap-ble-radio are already up to date.\n'
-    if [ "$check" = no ]; then notify --info 'Mazda Map HUD is already up to date.'; fi
+    printf 'cp-hud-mod is already up to date.\n'
+    if [ "$check" = no ]; then notify --info 'CarPlay HUD is already up to date.'; fi
     exit 0
 fi
 if [ "$check" = yes ]; then
@@ -817,7 +685,7 @@ if [ "$restore_root" = yes ]; then
     mount -o remount,ro / && restore_root=no ||
         printf 'Root remains read-write until reboot.\n' >&2
 fi
-if [ "$action" = install ]; then summary='Installed all three components.'
+if [ "$action" = install ]; then summary='Installed CarPlay HUD.'
 else summary='Restored the pre-install configuration.'; fi
 notify --info "$summary Rebooting in 5 seconds."
 printf '%s Rebooting in 5 seconds.\n' "$summary"
