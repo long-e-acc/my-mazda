@@ -543,9 +543,30 @@ plan_uninstall() {
     awk -F '|' '{ last[$3]=NR; line[NR]=$0; key[NR]=$3 }
         END { for (i=1; i<=NR; i++) if (last[key[i]]==i) print line[i] }' \
         "$work/restore" > "$work/restore-final"
+    # Never undo the separate wireless CarPlay mod. If the live sm_WCP.conf
+    # has the wireless CarPlay patch, the file to restore must have it too.
+    wcp_conf=$(file_dest jci/sm/sm_WCP.conf)
+    wcp_restore=$(awk -F '|' '$1 == "restore" && $3 == "jci/sm/sm_WCP.conf" { print $2 }' "$work/restore-final")
+    if [ "$(wcp_patch_state "$wcp_conf")" = patched ]; then
+        if grep -q '^remove|remove|jci/sm/sm_WCP.conf$' "$work/restore-final" ||
+           { [ -n "$wcp_restore" ] && [ "$(wcp_patch_state "$wcp_restore")" != patched ]; }; then
+            fail 'Uninstall would remove the wireless CarPlay patch from sm_WCP.conf. Uninstall stopped.'
+        fi
+    fi
     while IFS='|' read -r mode payload relative; do
         plan "$mode" "$payload" "$relative"
     done < "$work/restore-final"
+}
+
+# Print "patched" when sm_WCP.conf has the wireless CarPlay mod changes:
+# jciLDS without GPS=UBLOX and jcinavi without args="wcp", both with
+# reset_board="no". Print "stock" otherwise.
+wcp_patch_state() {
+    awk '
+        /name="jciLDS"/ { lds = 1; if (/GPS=UBLOX/ || !/reset_board="no"/) bad = 1 }
+        /name="jcinavi"/ { navi = 1; if (/args="wcp"/ || !/reset_board="no"/) bad = 1 }
+        END { print (lds && navi && !bad) ? "patched" : "stock" }
+    ' "$1" 2>/dev/null || printf 'stock\n'
 }
 
 if [ "$check" = no ]; then

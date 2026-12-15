@@ -26,6 +26,8 @@ $(S=${HOME%root}; ...).up   (from ../run_triggers)
 1. Install wireless CarPlay first. Then install the HUD.
 2. To remove both, uninstall the HUD first. Then disable wireless CarPlay.
 
+The HUD uninstall never changes `get_board_type.sh`. It restores `sm_WCP.conf` to the copy saved at HUD install time, which already has the wireless CarPlay patch. If that copy does not have the patch, the uninstall stops before it changes any file.
+
 Caution: the uninstall compares checksums of the files it patched. If you run the wireless CarPlay Disable, or a firmware update, after the HUD install, the HUD uninstall stops with "File changed after installation".
 
 ### Changes from upstream
