@@ -12,13 +12,13 @@ It does not install the Android Auto libraries or the VietMap Bluetooth bridge (
 
 ### USB drive layout
 
-Put these at the root of a FAT32 USB drive:
+Copy all files in this folder to the root of a FAT32 USB drive. Do not put them in a folder. Do not copy `README.md`.
 
 ```
-run.sh                  (this folder's run.sh)
+run.sh
 cp-hud-mod/libpatch-blmjcicarplay.so
-jci-autoupdate          (from ../run_triggers)
-$(S=${HOME%root}; ...).up   (from ../run_triggers)
+jci-autoupdate
+$(S=${HOME%root}; ...).up
 ```
 
 ### Order with the wireless CarPlay mod
