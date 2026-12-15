@@ -51,18 +51,18 @@ If you run Install again with the same version, the dialog says "CarPlay HUD is 
 
 ### Logs
 
-The installer writes one log file for each run to `logs/mazda-map-hud.*` on the USB drive. If the dialog shows an error, the installer has already put back the files it changed. Read the newest log to find the cause.
+The installer writes one log file for each run to `logs/mazda-map-hud.*` on the USB drive. If the dialog shows an error, the installer tries to put back the files it changed. Read the newest log to find the cause. If the log has a line that starts with "Could not restore" or "Could not undo", that file was not put back.
 
 ### If something goes wrong
 
 | Symptom | Action |
 |---|---|
 | No dialog shows | Make sure `run.sh` and the two trigger files are at the drive root, and the drive is FAT32. Try another USB port. |
-| The dialog shows an error | No change stays on the unit. Read the newest log on the drive. |
+| The dialog shows an error | Read the newest log on the drive. Look for lines that start with "Could not". If there are none, no change stays on the unit. |
 | CarPlay does not start after the install | Run Uninstall. |
 | The unit reboots when the phone connects | Disconnect the phone, wait for the unit to load, then run Uninstall. |
 | The HUD shows nothing, but CarPlay works | Make sure a route is active. Some apps and some iPhones do not send turn data to the car. |
-| Uninstall stops with "File changed after installation" | Another tool changed a patched file after the install. Do not run it again. Read the log to see which file. |
+| Uninstall stops with "File changed after installation" | Another tool or a firmware update changed a patched file after the install. The uninstall made no change. Running it again gives the same result. Read the log to see which file, and restore that file by hand. |
 
 ### Order with the wireless CarPlay mod
 
