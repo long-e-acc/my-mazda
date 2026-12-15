@@ -92,6 +92,7 @@ hrun 0; check "Install completes" "grep -q 'Installed CarPlay HUD' $SIMLOG && gr
 check "Install adds LD_PRELOAD to sm.conf and sm_WCP.conf" "grep -q libpatch-blmjcicarplay $R/jci/sm/sm.conf && grep -q libpatch-blmjcicarplay $R/jci/sm/sm_WCP.conf"
 check "Install sets NaviSupported TRUE" "grep -q '<name>NaviSupported</name><value>TRUE</value>' $R/etc/devmgr_config_master.xml"
 check "Install keeps the wireless patch" "! grep -q GPS=UBLOX $R/jci/sm/sm_WCP.conf && cmp -s $T/gbt_patched.sh $R/jci/scripts/get_board_type.sh"
+check "Install makes the library readable by other users" "[ \"\$(ls -ld $R/tmp/mnt/data_persist/cp-hud-mod | cut -c1-10)\" = drwxr-xr-x ] && [ \"\$(ls -l $R/tmp/mnt/data_persist/cp-hud-mod/libpatch-blmjcicarplay.so | cut -c1-10)\" = -rw-r--r-- ]"
 check "Install restores watchdog to 0" "[ \"\$(cat '$R/sys/class/gpio/Watchdog Disable/value')\" = 0 ]"
 hrun 1; check "Uninstall restores the wireless sm_WCP.conf byte for byte" "cmp -s $T/wcp_patched.conf $R/jci/sm/sm_WCP.conf"
 check "Uninstall leaves get_board_type.sh untouched" "cmp -s $T/gbt_patched.sh $R/jci/scripts/get_board_type.sh"

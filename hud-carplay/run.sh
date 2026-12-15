@@ -672,6 +672,12 @@ while IFS="$tab" read -r mode payload relative; do
         printf 'Removed /%s\n' "$relative"
     else
         mkdir -p "${dest%/*}"
+        # With umask 077 a new folder is 0700. If the CarPlay service does
+        # not run as root, the loader cannot read the library in it, and
+        # the preload fails without an error. The library itself is 0644.
+        case "$relative" in
+            "$persist"/cp-hud-mod/*) chmod 755 "${dest%/*}" ;;
+        esac
         stage=$(mktemp "${dest%/*}/.mazda-map-hud.XXXXXX")
         case "$mode" in
             restore) cp -p "$payload" "$stage" ;;
